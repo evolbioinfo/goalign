@@ -93,6 +93,7 @@ Command                                                     | Subcommand |      
 [mutate](commands/mutate.md) ([api](api/mutate.md))         |            | Adds substitutions (~sequencing errors), or gaps, uniformly in an input alignment
 --                                                          | gaps       | Adds gaps uniformly in an input alignment
 --                                                          | snvs       | Adds substitutions uniformly in an input alignment
+[nw](commands/nw.md) ([api](api/nw.md))                     |            | Aligns 2 sequences globally using Needleman-Wunsch / Gotoh algorithm
 [orf](commands/orf.md) ([api](api/orf.md))                  |            | Find the longest orf in all given sequences in forward strand
 [phase](commands/phase.md) ([api](api/phase.md))            |            | Find best Starts by aligning to translated ref sequences and set them as new start positions
 [phasent](commands/phasent.md) ([api](api/phase.md))        |            | Find best Starts by aligning to ref sequences and set them as new start positions
