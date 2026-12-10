@@ -30,6 +30,7 @@ const (
 
 	ALIGN_ALGO_SW = iota
 	ALIGN_ALGO_ATG
+	ALIGN_ALGO_NW
 )
 
 type pwaligner struct {
@@ -55,7 +56,8 @@ type pwaligner struct {
 	mismatch         float64
 	submatrix        [][]float64   // substitution matrix
 	chartopos        map[uint8]int // char to position in subst matrix
-
+	neutralN         bool          // use EDNAFULL_N0 (N vs any base = 0) for DNA
+	isProtein        bool          // true when BLOSUM62 / amino-acid alphabet selected
 }
 
 func NewPwAligner(seq1, seq2 Sequence, algo int) *pwaligner {
@@ -65,12 +67,14 @@ func NewPwAligner(seq1, seq2 Sequence, algo int) *pwaligner {
 	a1 := seq1.DetectAlphabet()
 	a2 := seq2.DetectAlphabet()
 
+	isProt := false
 	if (a1 == NUCLEOTIDS || a1 == BOTH) && (a2 == NUCLEOTIDS || a2 == BOTH) {
 		mat = dnafull_subst_matrix
 		chartopos = dna_to_matrix_pos
 	} else if (a1 == AMINOACIDS || a1 == BOTH) && (a2 == AMINOACIDS || a2 == BOTH) {
 		mat = blosum62_subst_matrix
 		chartopos = prot_to_matrix_pos
+		isProt = true
 	}
 
 	return &pwaligner{
@@ -93,6 +97,7 @@ func NewPwAligner(seq1, seq2 Sequence, algo int) *pwaligner {
 		mismatch:  -1.0,
 		submatrix: mat,
 		chartopos: chartopos,
+		isProtein: isProt,
 	}
 }
 
@@ -123,6 +128,28 @@ func (a *pwaligner) SetScore(match, mismatch float64) {
 	a.mismatch = mismatch
 	a.submatrix = nil
 	//a.chartopos = nil
+}
+
+// SetNeutralN switches nucleotide substitution scoring between standard EMBOSS
+// EDNAFULL (false) and EDNAFULL_N0 (true, where N against any base scores 0).
+// Ignored when custom match/mismatch scores or protein scoring are active.
+func (a *pwaligner) SetNeutralN(neutral bool) {
+	a.neutralN = neutral
+	if a.submatrix != nil && !a.isProtein {
+		if neutral {
+			a.submatrix = dnafull_n0_subst_matrix
+		} else {
+			a.submatrix = dnafull_subst_matrix
+		}
+	}
+}
+
+// Identity returns the percentage of matching positions (0..100) in the alignment.
+func (a *pwaligner) Identity() float64 {
+	if a.length == 0 {
+		return 0
+	}
+	return 100.0 * float64(a.nbmatches) / float64(a.length)
 }
 
 func (a *pwaligner) MaxScore() float64 {
@@ -460,6 +487,14 @@ func (a *pwaligner) Seq2Ali() []uint8 {
 }
 
 func (a *pwaligner) Alignment() (align Alignment, err error) {
+	if a.algo == ALIGN_ALGO_NW {
+		a.alignGlobal()
+		align = NewAlign(UNKNOWN)
+		align.AddSequenceChar(a.seq1.Name(), a.seq1ali, "")
+		align.AddSequenceChar(a.seq2.Name(), a.seq2ali, "")
+		align.AutoAlphabet()
+		return
+	}
 
 	if err = a.fillMatrix(); err != nil {
 		return
