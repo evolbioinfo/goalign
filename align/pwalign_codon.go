@@ -5,9 +5,9 @@ import (
 	"strings"
 )
 
-// CodonAlignConfig configures codon-aware global affine-gap pairwise alignment
-// of a reference coding sequence (in frame, length divisible by 3) against a
-// nucleotide query sequence (MACSE / Ranwez-style codon DP over BLOSUM62).
+// CodonAlignConfig configures MACSE-inspired codon-aware global affine-gap
+// pairwise alignment of an in-frame reference coding sequence (length divisible
+// by 3) against a nucleotide query sequence over BLOSUM62.
 type CodonAlignConfig struct {
 	GapOpen           float64 // Negative gap-opening score for a 3-nt codon gap (default -10.0)
 	GapExtend         float64 // Negative gap-extension score per additional codon (default -1.0)
@@ -201,13 +201,13 @@ func bestOneInThree(refCodon string, q0 byte) ([3]byte, int) {
 // Traceback operation codes for codon DP:
 // Encoded as (prevState << 4) | opCode where prevState in {0=M, 1=D, 2=I}.
 const (
-	codonOpMatch3  uint8 = 1 // (i-1, j-3) -> (i, j): aligned 3-nt codon
-	codonOpDel3    uint8 = 2 // (i-1, j)   -> (i, j): 3-nt deletion in query (state D)
-	codonOpIns3    uint8 = 3 // (i, j-3)   -> (i, j): 3-nt insertion in query (state I)
-	codonOpFSDel1  uint8 = 4 // (i-1, j-2) -> (i, j): 1-nt deletion in query (2 query nt vs 3 ref nt)
-	codonOpFSDel2  uint8 = 5 // (i-1, j-1) -> (i, j): 2-nt deletion in query (1 query nt vs 3 ref nt)
-	codonOpFSIns1  uint8 = 6 // (i, j-1)   -> (i, j): 1-nt insertion in query
-	codonOpFSIns2  uint8 = 7 // (i, j-2)   -> (i, j): 2-nt insertion in query
+	codonOpMatch3 uint8 = 1 // (i-1, j-3) -> (i, j): aligned 3-nt codon
+	codonOpDel3   uint8 = 2 // (i-1, j)   -> (i, j): 3-nt deletion in query (state D)
+	codonOpIns3   uint8 = 3 // (i, j-3)   -> (i, j): 3-nt insertion in query (state I)
+	codonOpFSDel1 uint8 = 4 // (i-1, j-2) -> (i, j): 1-nt deletion in query (2 query nt vs 3 ref nt)
+	codonOpFSDel2 uint8 = 5 // (i-1, j-1) -> (i, j): 2-nt deletion in query (1 query nt vs 3 ref nt)
+	codonOpFSIns1 uint8 = 6 // (i, j-1)   -> (i, j): 1-nt insertion in query
+	codonOpFSIns2 uint8 = 7 // (i, j-2)   -> (i, j): 2-nt insertion in query
 )
 
 const (
@@ -216,15 +216,21 @@ const (
 	codonStateI uint8 = 2
 )
 
-// AlignCodonStrings performs codon-aware global affine-gap pairwise alignment
-// of an in-frame reference coding sequence (refCDS, length divisible by 3)
-// against a nucleotide query sequence (queryCDS).
+// AlignCodonStrings performs MACSE-inspired codon-aware global affine-gap
+// pairwise alignment of an in-frame reference coding sequence (refCDS, length
+// divisible by 3) against a nucleotide query sequence (queryCDS).
 //
-// In-frame 3-nt codons are scored with BLOSUM62 (plus a small nucleotide
-// tie-breaker and neutral 'X' handling for ambiguous/N codons), complete 3-nt
-// indels pay standard affine gap penalties, and 1-nt/2-nt frameshift indels pay
-// cfg.FrameshiftPenalty. If refCDS is empty or not divisible by 3, it falls back
-// to AlignGlobalStrings with DefaultDNAN0GlobalConfig.
+// The dynamic programming formulation is inspired by MACSE (Ranwez et al.,
+// 2011, 2018) and classic fixed-frame coding-to-DNA alignment (Zhang, Pearson
+// & Miller, 1997). Unlike MACSE's symmetric progressive multiple sequence
+// alignment, this is a pairwise banded Gotoh DP with refCDS held strictly in
+// frame and queryCDS indexed at the nucleotide level: in-frame 3-nt codons are
+// scored with BLOSUM62 (plus a small nucleotide tie-breaker and neutral 'X'
+// handling for ambiguous/N codons), complete 3-nt indels pay standard affine
+// gap penalties, internal stop codons pay cfg.StopPenalty, and 1-nt/2-nt
+// frameshift indels pay cfg.FrameshiftPenalty. If refCDS is empty or not
+// divisible by 3, it falls back to AlignGlobalStrings with
+// DefaultDNAN0GlobalConfig.
 func AlignCodonStrings(refCDS, queryCDS string, cfg CodonAlignConfig) GlobalAlignResult {
 	refClean := strings.ToUpper(strings.ReplaceAll(refCDS, "-", ""))
 	refClean = strings.ReplaceAll(refClean, "U", "T")
